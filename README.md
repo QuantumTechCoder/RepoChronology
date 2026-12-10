@@ -1,32 +1,27 @@
-# React + TypeScript + Vite
+# RepoChronology
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**Watch any public GitHub repository morph its architecture from Commit #1 to its latest release.**
 
-Currently, two official plugins are available:
+**Live App:** [https://repochronology.pages.dev/](https://repochronology.pages.dev/)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## Why RepoChronology?
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+GitHub commit history shows *what lines changed*. **RepoChronology** shows *how the system architecture evolved*:
 
-## Expanding the Oxlint configuration
+- **Morphing Architecture Graph:** Watch subsystems appear, split, and rewire across milestones—or glow red and get pruned on reverted dead-end branches. Click any module node to jump directly to its source code.
+- **Architectural Telemetry:** Track subsystem count, codebase footprint, coupling index, and runtime benchmarks from Commit #1 to the latest release.
+- **Guided Code Spotlights:** Jump straight to the exact line ranges that drove each architectural shift.
+- **Annotated Diffs & Full Snapshots:** Unified and side-by-side split diffs with PrismJS syntax highlighting and full raw file snapshots.
+- **Interactive Checkpoint Sandboxes:** Test a Fiber time-slicing scheduler, edit Markdown in a live Block AST tokenizer, or toggle a 60fps Spatial Hash Grid in a 2D Canvas engine.
+- **Director's Commentary Mode:** Click any line number to attach markdown notes, then share via URL hash or export as JSON.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+---
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Local Development
+
+```bash
+npm install
+npm run dev
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
