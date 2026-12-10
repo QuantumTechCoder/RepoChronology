@@ -1,33 +1,53 @@
 ---
-title: "Show DEV: Building RepoChronology — Morphing Architecture Graphs, Guided Spotlights & Interactive Sandboxes (PART: 2)"
+title: "Show DEV: Building RepoChronology — Interactive Architecture Graphs, Guided Spotlights & Live Sandboxes (PART: 2)"
 published: false
-description: "Part 2 of building RepoChronology: interactive SVG/Framer Motion architecture graphs, coupling telemetry, guided code spotlights, and live checkpoint sandboxes."
+series: "RepoChronology"
+cover_image: "https://raw.githubusercontent.com/QuantumTechCoder/RepoChronology/main/devto/assets/cover-part-2.jpg"
+description: "Part 2 of the RepoChronology series: building an interactive pan/zoom/drag Architecture Graph, Guided Code Spotlights, Annotated Diffs, and Director's Commentary."
 tags: showdev, react, tailwindcss, typescript
 ---
 
-# Show DEV: Building RepoChronology — Morphing Architecture Graphs, Guided Spotlights & Interactive Sandboxes (PART: 2)
+In **Part 1** of the **RepoChronology** series, we built the architecture-first data model and GitHub tree analyzer.
 
-In [Part 1](./part-1.md), we built the architecture-first data model and GitHub tree analyzer. In **Part 2**, we bring the **Architectural Cinema** UI to life at **[https://repochronology.pages.dev/](https://repochronology.pages.dev/)**.
+In **Part 2**, we turn those architectural snapshots into an interactive **Time Machine Workspace** you can scrub, drag, zoom, and annotate live at **[https://repochronology.pages.dev/](https://repochronology.pages.dev/)**.
 
----
-
-## 1. Interactive Architecture Topology (`ArchitectureGraph.tsx`)
-
-Instead of opening to a wall of raw diffs, RepoChronology opens to the **Architecture Graph** for each milestone:
-- Animated module nodes (`entry`, `core`, `module`, `storage`, `reverted`) connected by directional SVG edges
-- **Commit #1 vs Current** telemetry strip showing subsystem growth, LOC delta, and a live Coupling Index meter
-- **Guided Code Spotlights** that highlight the exact line range in the Annotated Diff when clicked
+- **Live App:** [https://repochronology.pages.dev/](https://repochronology.pages.dev/)
+- **GitHub Repo:** [https://github.com/QuantumTechCoder/RepoChronology](https://github.com/QuantumTechCoder/RepoChronology)
 
 ---
 
-## 2. Interactive Checkpoint Sandboxes (`LiveCheckpointPreview.tsx`)
+## 1. Interactive Morphing Architecture Graph
 
-- **React Fiber (`pico-react`):** Inspect the Virtual DOM / Fiber node graph and dispatch live state updates
-- **Markdown AST (`inkwell-md`):** Type live Markdown and watch the block tokenizer split headings, code, and paragraphs in real time
-- **2D Game Engine (`pixelpulse-2d`):** Toggle the **Spatial Hash Grid** (`O(n)` vs `O(n²)`) on a live 60fps HTML5 Canvas simulation and watch collision checks drop by 99%
+Instead of dropping you into a wall of raw text diffs, RepoChronology opens directly to the **System Architecture Topology** for each milestone:
+
+![RepoChronology Architecture Graph](https://raw.githubusercontent.com/QuantumTechCoder/RepoChronology/main/devto/assets/architecture-graph.png)
+
+- **Pan, Zoom & Drag Nodes:** Rearrange subsystems freely or zoom into dense topologies
+- **Commit #1 vs. Current Telemetry:** Watch subsystem count, LOC footprint, and the **Coupling Index** evolve across every chapter
+- **Node Inspector:** Click any module card to highlight its connections and jump straight into its source code
 
 ---
 
-## 3. Try It Live
+## 2. Guided Code Spotlights & Annotated Diffs
 
-Explore the featured stories or paste any public GitHub repo at **[https://repochronology.pages.dev/](https://repochronology.pages.dev/)**!
+Below every architecture graph, **Guided Code Spotlights** highlight the exact line ranges (`startLine..endLine`) that caused an architectural shift—for example, the 10-line `requestIdleCallback` work loop that turned a blocking recursive VDOM into a 60fps Fiber scheduler:
+
+![RepoChronology Annotated Diff](https://raw.githubusercontent.com/QuantumTechCoder/RepoChronology/main/devto/assets/annotated-diff.png)
+
+- Switch between **Unified** and **Side-by-Side Split** diffs with PrismJS syntax highlighting
+- Browse the **Snapshot File Explorer** with `+` added, `~` modified, and `-` deleted badges
+- Click **any line number** in **Director's Commentary Mode** to attach custom markdown notes, then share via URL hash or export as JSON
+
+---
+
+## 3. Keyboard-First Time Machine Controls
+
+- `←` / `→` to step between milestones
+- `Space` to auto-play the repository's evolution
+- `⌘K` / `Ctrl+K` to jump to any milestone or load a new public GitHub repo
+
+---
+
+## Try RepoChronology Live
+
+Paste any public GitHub repository URL or explore the curated stories at **[https://repochronology.pages.dev/](https://repochronology.pages.dev/)** — and if you like the project, drop a ⭐ on **[QuantumTechCoder/RepoChronology](https://github.com/QuantumTechCoder/RepoChronology)**!
