@@ -18,6 +18,7 @@ import { TimelineScrubber } from './components/TimelineScrubber';
 import { StorySidebar } from './components/StorySidebar';
 import { CodeStage } from './components/CodeStage';
 import { CommandPalette } from './components/CommandPalette';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 function findFileByPath(nodes: FileNode[], targetPath: string): FileNode | null {
   for (const node of nodes) {
@@ -83,6 +84,9 @@ export function App() {
     setSpotlightRange(null);
     try {
       const story = await loadRepoStory(query);
+      if (!story || !Array.isArray(story.milestones) || story.milestones.length === 0) {
+        throw new Error('This repository returned no timeline milestones.');
+      }
       setActiveStory(story);
       setActiveMilestoneIdx(0);
       setSelectedFilePath(story.milestones[0]?.defaultFilePath ?? '');
@@ -219,7 +223,14 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--rc-bg)] text-[var(--rc-text)]">
+    <ErrorBoundary
+      onReset={() => {
+        setActiveStory(null);
+        setIsPlaying(false);
+        setError(null);
+      }}
+    >
+      <div className="flex min-h-screen flex-col bg-[var(--rc-bg)] text-[var(--rc-text)]">
       <Navbar
         activeStory={activeStory}
         isDark={isDark}
@@ -291,7 +302,8 @@ export function App() {
           selectMilestone(idx);
         }}
       />
-    </div>
+      </div>
+    </ErrorBoundary>
   );
 }
 
