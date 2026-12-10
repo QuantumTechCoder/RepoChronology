@@ -108,7 +108,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
             id: `mod-${i}`,
             label: mod,
             kind: i === 0 ? 'core' : 'module',
-            x: i % 2 === 0 ? 52 : 82,
+            x: i % 2 === 0 ? 48 : 80,
             y: topMods.length === 1 ? 50 : Math.round(18 + (i / (topMods.length - 1)) * 64),
             filePath: detailFiles.find((f: any) => f.filename.startsWith(mod))?.filename,
             loc: cnt * 45,
@@ -117,7 +117,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
           })),
         ];
 
-        const archEdges = topMods.map(([_, cnt], i) => ({
+        const archEdges = topMods.map(([, cnt], i) => ({
           from: 'root',
           to: `mod-${i}`,
           label: `${cnt} files`,
