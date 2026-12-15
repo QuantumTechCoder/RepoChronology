@@ -1,11 +1,88 @@
 /**
  * Cloudflare Pages Function: /api/chronology
- * Fetches public GitHub repo commits & trees and groups them into architectural milestones,
- * with optional GITHUB_TOKEN support via environment variables.
+ * Fetches true chronological checkpoints from Commit #1 (using GitHub Link rel="last" pagination)
+ * to the latest commit, builds nested Snapshot File Explorer trees, and synthesizes Architecture Graphs.
  */
 
 interface Env {
   GITHUB_TOKEN?: string;
+}
+
+function parseLastPage(linkHeader: string | null): number {
+  if (!linkHeader) return 1;
+  const match = linkHeader.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/i);
+  return match ? Math.max(1, parseInt(match[1], 10)) : 1;
+}
+
+function buildNestedTree(
+  files: Array<{
+    filename: string;
+    status: string;
+    additions: number;
+    deletions: number;
+    patch?: string;
+  }>
+) {
+  const root: any[] = [];
+
+  for (const file of files.slice(0, 18)) {
+    const parts = file.filename.split('/');
+    let level = root;
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const path = parts.slice(0, i + 1).join('/');
+      const isFile = i === parts.length - 1;
+      const mappedStatus =
+        file.status === 'removed'
+          ? 'deleted'
+          : file.status === 'added'
+            ? 'added'
+            : file.status === 'modified'
+              ? 'modified'
+              : 'unchanged';
+
+      let existing = level.find((n: any) => n.name === part);
+      if (!existing) {
+        if (isFile) {
+          const patchLines = (file.patch ?? '').split('\n');
+          const afterFromPatch = patchLines
+            .filter((l: string) => !l.startsWith('-') && !l.startsWith('@@'))
+            .map((l: string) => (l.startsWith('+') ? l.slice(1) : l))
+            .join('\n');
+          const beforeFromPatch = patchLines
+            .filter((l: string) => !l.startsWith('+') && !l.startsWith('@@'))
+            .map((l: string) => (l.startsWith('-') ? l.slice(1) : l))
+            .join('\n');
+
+          existing = {
+            path,
+            name: part,
+            type: 'file',
+            status: mappedStatus,
+            language: part.split('.').pop()?.toLowerCase() ?? 'typescript',
+            additions: file.additions ?? 0,
+            deletions: file.deletions ?? 0,
+            content: afterFromPatch || `// ${file.filename}`,
+            previousContent: beforeFromPatch,
+          };
+        } else {
+          existing = {
+            path,
+            name: part,
+            type: 'dir',
+            status: mappedStatus === 'unchanged' ? 'unchanged' : 'modified',
+            children: [],
+          };
+        }
+        level.push(existing);
+      }
+      if (!isFile && existing.children) {
+        level = existing.children;
+      }
+    }
+  }
+  return root;
 }
 
 export const onRequestGet = async (context: { request: Request; env: Env }): Promise<Response> => {
@@ -34,12 +111,12 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
 
   try {
     const base = `https://api.github.com/repos/${owner}/${name}`;
-    const [repoRes, commitsRes] = await Promise.all([
+    const [repoRes, headCommitsRes] = await Promise.all([
       fetch(base, { headers }),
-      fetch(`${base}/commits?per_page=25`, { headers }),
+      fetch(`${base}/commits?per_page=1`, { headers }),
     ]);
 
-    if (!repoRes.ok || !commitsRes.ok) {
+    if (!repoRes.ok || !headCommitsRes.ok) {
       return new Response(
         JSON.stringify({ error: 'GitHub API unavailable or rate-limited', status: repoRes.status }),
         { status: repoRes.status === 404 ? 404 : 502, headers: { 'Content-Type': 'application/json' } }
@@ -47,22 +124,39 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
     }
 
     const repoMeta: any = await repoRes.json();
-    const rawCommits: any[] = await commitsRes.json();
-    const chronological = [...rawCommits].reverse();
+    const headCommits: any[] = await headCommitsRes.json();
+    const totalCommits = parseLastPage(headCommitsRes.headers.get('Link'));
 
-    const sampleCount = Math.min(5, chronological.length);
-    const step = Math.max(1, Math.floor(chronological.length / sampleCount));
-    const indices: number[] = [];
-    for (let i = 0; i < chronological.length && indices.length < sampleCount - 1; i += step) {
-      indices.push(i);
-    }
-    if (chronological.length > 0 && !indices.includes(chronological.length - 1)) {
-      indices.push(chronological.length - 1);
+    // Sample 5 true chronological checkpoints from Commit #1 (page=totalCommits) to Latest (page=1)
+    let checkpointCommits: any[] = [];
+    if (totalCommits <= 5) {
+      const allRes = await fetch(`${base}/commits?per_page=${totalCommits}`, { headers });
+      const allData: any[] = allRes.ok ? await allRes.json() : headCommits;
+      checkpointCommits = [...allData].reverse();
+    } else {
+      const targetPages = [
+        totalCommits, // True Commit #1
+        Math.max(2, Math.round(totalCommits * 0.75)),
+        Math.max(2, Math.round(totalCommits * 0.5)),
+        Math.max(2, Math.round(totalCommits * 0.25)),
+        1, // Latest commit
+      ];
+      // Deduplicate pages while keeping chronological order
+      const uniquePages = Array.from(new Set(targetPages));
+      const pageResults = await Promise.all(
+        uniquePages.map(async (page) => {
+          if (page === 1) return headCommits[0];
+          const r = await fetch(`${base}/commits?per_page=1&page=${page}`, { headers });
+          if (!r.ok) return null;
+          const arr: any[] = await r.json();
+          return arr[0] ?? null;
+        })
+      );
+      checkpointCommits = pageResults.filter(Boolean);
     }
 
     const milestones = await Promise.all(
-      indices.map(async (commitIdx, mIdx) => {
-        const rc = chronological[commitIdx];
+      checkpointCommits.map(async (rc, mIdx) => {
         const sha: string = rc.sha;
         let detail: any = null;
         let treePaths: string[] = [];
@@ -83,7 +177,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
           // ignore
         }
 
-        const detailFiles = (detail?.files ?? []).slice(0, 14);
+        const detailFiles = (detail?.files ?? []).slice(0, 18);
         const modMap = new Map<string, number>();
         for (const p of treePaths) {
           const segs = p.split('/');
@@ -124,18 +218,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
           style: 'solid',
         }));
 
-        const files = detailFiles.map((f: any) => ({
-          path: f.filename,
-          name: f.filename.split('/').pop(),
-          type: 'file',
-          status: f.status === 'removed' ? 'deleted' : f.status === 'added' ? 'added' : 'modified',
-          language: f.filename.split('.').pop() ?? 'text',
-          additions: f.additions ?? 0,
-          deletions: f.deletions ?? 0,
-          content: f.patch ?? `// ${f.filename}`,
-          previousContent: '',
-        }));
-
+        const files = buildNestedTree(detailFiles);
         const message: string = rc.commit?.message ?? 'Update';
         const lower = message.toLowerCase();
         const kind =
@@ -145,19 +228,24 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
               ? 'dead-end'
               : lower.includes('refactor')
                 ? 'refactor'
-                : mIdx === indices.length - 1
+                : mIdx === checkpointCommits.length - 1
                   ? 'release'
                   : 'feature';
 
         return {
           id: `edge-${sha.slice(0, 7)}`,
           index: mIdx,
-          versionTag: mIdx === 0 ? 'Commit #1' : mIdx === indices.length - 1 ? 'Latest' : `Era ${mIdx + 1}`,
+          versionTag:
+            mIdx === 0
+              ? 'Commit #1'
+              : mIdx === checkpointCommits.length - 1
+                ? 'Latest'
+                : `Era ${mIdx + 1}`,
           title: message.split('\n')[0].slice(0, 60),
           kind,
           summary: `Snapshot at ${sha.slice(0, 7)} spanning ${topMods.length} modules and ${treePaths.length} files.`,
           problemStatement: `Commit by ${rc.commit?.author?.name ?? 'contributor'}: "${message.split('\n')[0]}"`,
-          architecturalDecisions: [`Modified ${files.length} file(s) in this checkpoint.`],
+          architecturalDecisions: [`Modified ${detailFiles.length} file(s) in this checkpoint.`],
           dateRange: new Date(rc.commit?.author?.date ?? Date.now()).toLocaleDateString('en-US', {
             month: 'short',
             day: '2-digit',
@@ -184,7 +272,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
             deletions: detail?.stats?.deletions ?? 0,
           },
           files,
-          defaultFilePath: files[0]?.path ?? 'README.md',
+          defaultFilePath: detailFiles[0]?.filename ?? 'README.md',
           sparklineWeight: Math.min(100, Math.max(24, ((detail?.stats?.additions ?? 20) + 15) % 100)),
           archNodes,
           archEdges,
@@ -193,7 +281,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
             totalLoc: Math.max(40, treePaths.length * 42),
             couplingScore: Math.max(18, 72 - mIdx * 9),
             perfLabel: 'Files in Tree',
-            perfValue: `${treePaths.length || files.length} files`,
+            perfValue: `${treePaths.length || detailFiles.length} files`,
           },
           spotlights: [],
           inlineAnnotations: [],
@@ -204,7 +292,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
             data: {
               sha: sha.slice(0, 7),
               author: rc.commit?.author?.name ?? 'contributor',
-              filesChanged: files.length,
+              filesChanged: detailFiles.length,
               totalTreeFiles: treePaths.length,
               additions: detail?.stats?.additions ?? 0,
               deletions: detail?.stats?.deletions ?? 0,
@@ -226,7 +314,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
         language: repoMeta.language ?? 'Code',
         source: 'github-live',
         defaultBranch: repoMeta.default_branch ?? 'main',
-        totalCommits: chronological.length,
+        totalCommits,
         milestones,
         generatedAt: new Date().toISOString(),
       }),

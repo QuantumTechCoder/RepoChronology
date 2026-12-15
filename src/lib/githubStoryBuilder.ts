@@ -232,7 +232,10 @@ export async function loadRepoStory(input: string): Promise<RepoStory> {
   }
 
   const base = `https://api.github.com/repos/${parsed.owner}/${parsed.name}`;
-  const repoRes = await fetch(base, { headers: { Accept: 'application/vnd.github+json' } });
+  const [repoRes, headCommitsRes] = await Promise.all([
+    fetch(base, { headers: { Accept: 'application/vnd.github+json' } }),
+    fetch(`${base}/commits?per_page=1`, { headers: { Accept: 'application/vnd.github+json' } }),
+  ]);
 
   if (!repoRes.ok) {
     if (repoRes.status === 404) {
@@ -242,30 +245,50 @@ export async function loadRepoStory(input: string): Promise<RepoStory> {
   }
 
   const repoMeta = await repoRes.json();
-  const commitsRes = await fetch(`${base}/commits?per_page=30`, {
-    headers: { Accept: 'application/vnd.github+json' },
-  });
-  if (!commitsRes.ok) {
-    throw new Error(`Unable to fetch commits (${commitsRes.status}).`);
+  if (!headCommitsRes.ok) {
+    throw new Error(`Unable to fetch commits (${headCommitsRes.status}).`);
   }
 
-  const rawCommits: any[] = await commitsRes.json();
-  const chronological = [...rawCommits].reverse();
+  const headCommits: any[] = await headCommitsRes.json();
+  const linkHeader = headCommitsRes.headers.get('Link');
+  const lastMatch = linkHeader?.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/i);
+  const totalCommits = lastMatch ? Math.max(1, parseInt(lastMatch[1], 10)) : 1;
 
-  const sampleCount = Math.min(5, chronological.length);
-  const step = Math.max(1, Math.floor(chronological.length / sampleCount));
-  const indices: number[] = [];
-  for (let i = 0; i < chronological.length && indices.length < sampleCount - 1; i += step) {
-    indices.push(i);
-  }
-  if (chronological.length > 0 && !indices.includes(chronological.length - 1)) {
-    indices.push(chronological.length - 1);
+  let chronological: any[] = [];
+  if (totalCommits <= 5) {
+    const allRes = await fetch(`${base}/commits?per_page=${totalCommits}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    const allData: any[] = allRes.ok ? await allRes.json() : headCommits;
+    chronological = [...allData].reverse();
+  } else {
+    const targetPages = Array.from(
+      new Set([
+        totalCommits,
+        Math.max(2, Math.round(totalCommits * 0.75)),
+        Math.max(2, Math.round(totalCommits * 0.5)),
+        Math.max(2, Math.round(totalCommits * 0.25)),
+        1,
+      ])
+    );
+    const pageResults = await Promise.all(
+      targetPages.map(async (page) => {
+        if (page === 1) return headCommits[0];
+        const r = await fetch(`${base}/commits?per_page=1&page=${page}`, {
+          headers: { Accept: 'application/vnd.github+json' },
+        });
+        if (!r.ok) return null;
+        const arr: any[] = await r.json();
+        return arr[0] ?? null;
+      })
+    );
+    chronological = pageResults.filter(Boolean);
   }
 
   const milestones: Milestone[] = [];
 
-  for (let mIdx = 0; mIdx < indices.length; mIdx++) {
-    const rc = chronological[indices[mIdx]];
+  for (let mIdx = 0; mIdx < chronological.length; mIdx++) {
+    const rc = chronological[mIdx];
     const sha: string = rc.sha;
 
     let detailFiles: any[] = [];
@@ -318,7 +341,7 @@ export async function loadRepoStory(input: string): Promise<RepoStory> {
       deletions: stats.deletions ?? 0,
     };
 
-    const kind = classifyCommit(commitRef.message, mIdx, indices.length);
+    const kind = classifyCommit(commitRef.message, mIdx, chronological.length);
     const arch = buildArchitectureFromTree(
       treePaths.length > 0 ? treePaths : detailFiles.map((f) => f.filename),
       detailFiles,
@@ -347,7 +370,7 @@ export async function loadRepoStory(input: string): Promise<RepoStory> {
       id: `gh-${sha.slice(0, 7)}`,
       index: mIdx,
       versionTag:
-        mIdx === 0 ? 'Commit #1' : mIdx === indices.length - 1 ? 'Latest' : `Era ${mIdx + 1}`,
+        mIdx === 0 ? 'Commit #1' : mIdx === chronological.length - 1 ? 'Latest' : `Era ${mIdx + 1}`,
       title: leadLine.slice(0, 64),
       kind,
       summary: `Architectural snapshot at ${commitRef.shortSha} spanning ${arch.moduleNames.length} module(s) and ${treePaths.length || detailFiles.length} files.`,
@@ -417,7 +440,7 @@ export async function loadRepoStory(input: string): Promise<RepoStory> {
     language: repoMeta.language ?? 'Code',
     source: 'github-live',
     defaultBranch: repoMeta.default_branch ?? 'main',
-    totalCommits: chronological.length,
+    totalCommits,
     milestones,
     generatedAt: new Date().toISOString(),
   };
