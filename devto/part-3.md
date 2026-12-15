@@ -13,7 +13,7 @@ tags: showdev, opensource, github, typescript
 
 Catch up on the series:
 - **Part 1:** [Watch Any GitHub Repo Morph Its Architecture From Commit #1 (PART: 1)](https://dev.to/necoz/show-dev-building-repochronology-watch-any-github-repo-morph-its-architecture-from-commit-1-3520)
-- **Part 2:** Interactive Architecture Graphs, Guided Spotlights & Live Sandboxes *(see `devto/part-2.md` in the repo)*
+- **Part 2:** [Interactive Architecture Graphs, Guided Spotlights & Live Sandboxes (PART: 2)](https://dev.to/necoz/show-dev-building-repochronology-interactive-architecture-graphs-guided-spotlights-live-1n79)
 
 ---
 
